@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>طراحی سوالات امتحانی</title>
+  <style>
+    body { font-family: Vazirmatn, Arial, sans-serif; background:#f7f7f9; color:#222; margin:0; }
+    header { background:#2c3e50; color:#fff; padding:16px 20px; }
+    header h1 { margin:0; font-size:20px; }
+    main { max-width:1000px; margin:20px auto; padding:0 16px; }
+    .card { background:#fff; border:1px solid #e5e6ea; border-radius:10px; padding:16px; margin-bottom:16px; }
+    .row { display:flex; gap:12px; flex-wrap:wrap; }
+    .col { flex:1; min-width:240px; }
+    label { display:block; font-size:13px; margin-bottom:6px; color:#555; }
+    select, input[type="text"], input[type="number"], textarea {
+      width:100%; padding:10px; border:1px solid #d0d3d9; border-radius:8px; font-size:14px; background:#fff;
+    }
+    textarea { min-height:100px; resize:vertical; }
+    .options { margin-top:8px; }
+    .option-item { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
+    .option-item input[type="text"] { flex:1; }
+    .buttons { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+    button {
+      background:#1f6feb; color:#fff; border:none; padding:10px 14px; border-radius:8px; cursor:pointer; font-size:14px;
+    }
+    button.secondary { background:#6c757d; }
+    button.danger { background:#dc3545; }
+    button.warning { background:#f39c12; }
+    button.success { background:#2ecc71; }
+    button:disabled { opacity:0.6; cursor:not-allowed; }
+    .question { border:1px solid #eaecef; border-radius:8px; padding:12px; margin-bottom:12px; background:#fbfbfd; }
+    .question-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
+    .question-meta { font-size:12px; color:#666; }
+    .question-actions { display:flex; gap:6px; }
+    .img-preview { max-width:220px; max-height:160px; border:1px dashed #ccd; border-radius:6px; padding:4px; background:#fff; }
+    .footer-bar { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
+    .muted { color:#777; font-size:12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>طراحی سوالات امتحانی — تستی، چهارگزینه‌ای، تشریحی + خروجی Word</h1>
+  </header>
+
+  <main>
+    <section class="card" id="formCard">
+      <div class="row">
+        <div class="col">
+          <label for="qType">نوع سوال</label>
+          <select id="qType">
+            <option value="mcq">چهارگزینه‌ای</option>
+            <option value="tf">تستی (درست/نادرست)</option>
+            <option value="essay">تشریحی</option>
+          </select>
+        </div>
+        <div class="col">
+          <label for="qScore">نمره سوال</label>
+          <input type="number" id="qScore" min="0" step="0.5" placeholder="مثلاً 2" />
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="col">
+          <label for="qText">متن سوال</label>
+          <textarea id="qText" placeholder="متن سوال را وارد کنید..."></textarea>
+        </div>
+        <div class="col">
+          <label for="qImage">افزودن تصویر (اختیاری)</label>
+          <input type="file" id="qImage" accept="image/*" />
+          <div class="muted">تصویر پس از انتخاب پیش‌نمایش می‌شود و در خروجی Word قرار می‌گیرد.</div>
+          <div id="imagePreview"></div>
+        </div>
+      </div>
+
+      <div id="optionsBlock" class="options">
+        <label>گزینه‌ها و پاسخ صحیح</label>
+        <div id="optionsContainer"></div>
+        <div class="buttons">
+          <button type="button" id="addOptionBtn">افزودن گزینه</button>
+        </div>
+      </div>
+
+      <div class="buttons">
+        <button type="button" class="success" id="addQuestionBtn">افزودن سوال</button>
+        <button type="button" class="secondary" id="resetFormBtn">پاک کردن فرم</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="question-header">
+        <strong>فهرست سوال‌ها</strong>
+        <span class="muted">می‌توانید سوال‌ها را ویرایش، حذف یا جابه‌جا کنید.</span>
+      </div>
+      <div id="questionsList"></div>
+
+      <div class="footer-bar">
+        <button type="button" class="secondary" id="saveLocalBtn">ذخیره در مرورگر</button>
+        <button type="button" class="secondary" id="loadLocalBtn">بارگذاری از مرورگر</button>
+        <button type="button" class="warning" id="clearAllBtn">پاک‌سازی فهرست</button>
+        <button type="button" id="downloadWordBtn">دانلود به صورت Word</button>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // State
+    const state = {
+      questions: [],
+      editIndex: null
+    };
+
+    // Elements
+    const qTypeEl = document.getElementById('qType');
+    const qScoreEl = document.getElementById('qScore');
+    const qTextEl = document.getElementById('qText');
+    const qImageEl = document.getElementById('qImage');
+    const imagePreviewEl = document.getElementById('imagePreview');
+    const optionsBlockEl = document.getElementById('optionsBlock');
+    const optionsContainerEl = document.getElementById('optionsContainer');
+
+    const addOptionBtn = document.getElementById('addOptionBtn');
+    const addQuestionBtn = document.getElementById('addQuestionBtn');
+    const resetFormBtn = document.getElementById('resetFormBtn');
+    const questionsListEl = document.getElementById('questionsList');
+
+    const saveLocalBtn = document.getElementById('saveLocalBtn');
+    const loadLocalBtn = document.getElementById('loadLocalBtn');
+    const clearAllBtn = document.getElementById('clearAllBtn');
+    const downloadWordBtn = document.getElementById('downloadWordBtn');
+
+    // Helpers
+    function createOptionRow(text = '', correct = false) {
+      const row = document.createElement('div');
+      row.className = 'option-item';
+      const radio = document.createElement('input');
+      radio.type = qTypeEl.value === 'tf' ? 'checkbox' : 'radio';
+      radio.name = 'correctOption';
+      radio.checked = correct;
+
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.placeholder = qTypeEl.value === 'tf' ? 'گزینه (مثلاً درست یا نادرست)' : 'متن گزینه';
+
+      input.value = text || '';
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'danger';
+      removeBtn.textContent = 'حذف';
+
+      removeBtn.onclick = () => row.remove();
+      row.appendChild(radio);
+      row.appendChild(input);
+      row.appendChild(removeBtn);
+      return row;
+    }
+
+    function resetOptionsUI() {
+      optionsContainerEl.innerHTML = '';
+      if (qTypeEl.value === 'mcq') {
+        optionsBlockEl.style.display = 'block';
+        // Default 4 options
+        ['گزینه 1','گزینه 2','گزینه 3','گزینه 4'].forEach((t, i) => {
+          optionsContainerEl.appendChild(createOptionRow(t, i === 0));
+        });
+      } else if (qTypeEl.value === 'tf') {
+        optionsBlockEl.style.display = 'block';
+        // Default True/False
+        optionsContainerEl.appendChild(createOptionRow('درست', true));
+        optionsContainerEl.appendChild(createOptionRow('نادرست', false));
+      } else {
+        optionsBlockEl.style.display = 'none';
+      }
+    }
+
+    function readImageAsDataURL(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function renderImagePreview(dataURL) {
+      imagePreviewEl.innerHTML = '';
+      if (dataURL) {
+        const img = document.createElement('img');
+        img.src = dataURL;
+        img.className = 'img-preview';
+        imagePreviewEl.appendChild(img);
+      }
+    }
+
+    async function getFormData() {
+      const type = qTypeEl.value;
+      const score = Number(qScoreEl.value || 0);
+      const text = (qTextEl.value || '').trim();
+
+      let imageData = null;
+      if (qImageEl.files && qImageEl.files[0]) {
+        imageData = await readImageAsDataURL(qImageEl.files[0]);
+      }
+
+      let options = [];
+      if (type !== 'essay') {
+        const rows = [...optionsContainerEl.querySelectorAll('.option-item')];
+        options = rows.map(r => {
+          const optText = r.querySelector('input[type="text"]').value.trim();
+          const isCorrect = r.querySelector('input[type="radio"], input[type="checkbox"]').checked;
+          return { text: optText, correct: isCorrect };
+        }).filter(o => o.text.length > 0);
+
+        // For radio (mcq), ensure only one correct
+        if (type === 'mcq') {
+          const anyCorrect = options.some(o => o.correct);
+          if (!anyCorrect && options.length > 0) options[0].correct = true;
+        }
+      }
+
+      return { type, score, text, imageData, options };
+    }
+
+    function renderQuestions() {
+      questionsListEl.innerHTML = '';
+      if (state.questions.length === 0) {
+        const p = document.createElement('p');
+        p.className = 'muted';
+        p.textContent = 'هنوز سوالی اضافه نشده است.';
+        questionsListEl.appendChild(p);
+        return;
+      }
+
+      state.questions.forEach((q, idx) => {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'question';
+
+        const header = document.createElement('div');
+        header.className = 'question-header';
+        const title = document.createElement('div');
+        title.innerHTML = `<strong>سوال ${idx + 1}</strong>`;
+        const meta = document.createElement('div');
+        meta.className = 'question-meta';
+        meta.textContent = `${q.type === 'mcq' ? 'چهارگزینه‌ای' : q.type === 'tf' ? 'تستی' : 'تشریحی'} • نمره: ${q.score}`;
+        header.appendChild(title);
+        header.appendChild(meta);
+
+        const body = document.createElement('div');
+        const textP = document.createElement('p');
+        textP.textContent = q.text;
+        body.appendChild(textP);
+
+        if (q.imageData) {
+          const img = document.createElement('img');
+          img.src = q.imageData;
+          img.style.maxWidth = '260px';
+          img.style.maxHeight = '180px';
+          img.style.border = '1px solid #ddd';
+          img.style.borderRadius = '6px';
+          img.style.padding = '4px';
+          img.style.background = '#fff';
+          body.appendChild(img);
+        }
+
+        if (q.type !== 'essay' && q.options && q.options.length > 0) {
+          const list = document.createElement('ol');
+          list.style.paddingInlineStart = '20px';
+          q.options.forEach((o, i) => {
+            const li = document.createElement('li');
+            li.textContent = o.text + (o.correct ? '  ✓' : '');
+            list.appendChild(li);
+          });
+          body.appendChild(list);
+        }
+
+        const actions = document.createElement('div');
+        actions.className = 'question-actions';
+        const editBtn = document.createElement('button');
+        editBtn.textContent = 'ویرایش';
+        const delBtn = document.createElement('button');
+        delBtn.textContent = 'حذف';
+        delBtn.className = 'danger';
+        const upBtn = document.createElement('button');
+        upBtn.textContent = 'بالا';
+        upBtn.className = 'secondary';
+        const downBtn = document.createElement('button');
+        downBtn.textContent = 'پایین';
+        downBtn.className = 'secondary';
+
+        editBtn.onclick = () => {
+          state.editIndex = idx;
+          qTypeEl.value = q.type;
+          qScoreEl.value = q.score;
+          qTextEl.value = q.text;
+          renderImagePreview(q.imageData);
+          resetOptionsUI();
+          if (q.type !== 'essay') {
+            optionsContainerEl.innerHTML = '';
+            q.options.forEach(o => {
+              const row = createOptionRow(o.text, o.correct);
+              optionsContainerEl.appendChild(row);
+            });
+          }
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        };
+
+        delBtn.onclick = () => {
+          state.questions.splice(idx, 1);
+          renderQuestions();
+        };
+
+        upBtn.onclick = () => {
+          if (idx > 0) {
+            const tmp = state.questions[idx - 1];
+            state.questions[idx - 1] = state.questions[idx];
+            state.questions[idx] = tmp;
+            renderQuestions();
+          }
+        };
+
+        downBtn.onclick = () => {
+          if (idx < state.questions.length - 1) {
+            const tmp = state.questions[idx + 1];
+            state.questions[idx + 1] = state.questions[idx];
+            state.questions[idx] = tmp;
+            renderQuestions();
+          }
+        };
+
+        actions.appendChild(editBtn);
+        actions.appendChild(delBtn);
+        actions.appendChild(upBtn);
+        actions.appendChild(downBtn);
+
+        wrapper.appendChild(header);
+        wrapper.appendChild(body);
+        wrapper.appendChild(actions);
+        questionsListEl.appendChild(wrapper);
+      });
+    }
+
+    // HTML -> Word (.doc) generator (simple HTML inside .doc, opens in Word)
+    function generateWordHTML(questions) {
+      const escapeHTML = s => (s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+      const parts = [];
+
+      parts.push('<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">');
+      parts.push('<head><meta charset="utf-8"><title>Exam</title></head><body>');
+      parts.push('<h2 style="text-align:center;font-family:Tahoma,Arial;">سوالات امتحانی</h2>');
+      parts.push('<ol style="font-family:Tahoma,Arial; line-height:1.8;">');
+
+      questions.forEach((q, i) => {
+        parts.push('<li>');
+        parts.push(`<div><strong>نمره:</strong> ${q.score} &nbsp; <em>(${q.type === 'mcq' ? 'چهارگزینه‌ای' : q.type === 'tf' ? 'تستی' : 'تشریحی'})</em></div>`);
+        parts.push(`<div style="margin:6px 0;">${escapeHTML(q.text)}</div>`);
+        if (q.imageData) {
+          // Embed image as data URI. Word supports base64 images in HTML .doc
+          parts.push(`<div style="margin:6px 0;"><img src="${q.imageData}" style="max-width:420px; max-height:300px; border:1px solid #ccc; padding:4px;"/></div>`);
+        }
+        if (q.type !== 'essay' && q.options && q.options.length > 0) {
+          parts.push('<ol type="A" style="margin:6px 0 12px 22px;">');
+          q.options.forEach(o => {
+            parts.push(`<li>${escapeHTML(o.text)}${o.correct ? ' <span style="color:#2ecc71;">(✔ پاسخ درست)</span>' : ''}</li>`);
+          });
+          parts.push('</ol>');
+        } else {
+          parts.push('<div style="margin:12px 0 20px 0;">........................................................................................................</div>');
+        }
+        parts.push('</li>');
+      });
+
+      parts.push('</ol>');
+      parts.push('</body></html>');
+      return parts.join('');
+    }
+
+    function downloadDoc(filename, html) {
+      const blob = new Blob(['\ufeff', html], { type: 'application/msword' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename.endsWith('.doc') ? filename : (filename + '.doc');
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    // Events
+    qTypeEl.addEventListener('change', resetOptionsUI);
+    addOptionBtn.addEventListener('click', () => {
+      optionsContainerEl.appendChild(createOptionRow());
+    });
+
+    qImageEl.addEventListener('change', async () => {
+      if (qImageEl.files && qImageEl.files[0]) {
+        const data = await readImageAsDataURL(qImageEl.files[0]);
+        renderImagePreview(data);
+      } else {
+        renderImagePreview(null);
+      }
+    });
+
+    addQuestionBtn.addEventListener('click', async () => {
+      const data = await getFormData();
+      if (!data.text) {
+        alert('متن سوال را وارد کنید.');
+        return;
+      }
+      if (data.type !== 'essay' && (!data.options || data.options.length < 2)) {
+        alert('برای سوالات تستی/چهارگزینه‌ای حداقل دو گزینه لازم است.');
+        return;
+      }
+
+      if (state.editIndex !== null) {
+        state.questions[state.editIndex] = data;
+        state.editIndex = null;
+      } else {
+        state.questions.push(data);
+      }
+      renderQuestions();
+      resetFormBtn.click();
+    });
+
+    resetFormBtn.addEventListener('click', () => {
+      qScoreEl.value = '';
+      qTextEl.value = '';
+      qImageEl.value = '';
+      renderImagePreview(null);
+      resetOptionsUI();
+    });
+
+    saveLocalBtn.addEventListener('click', () => {
+      try {
+        localStorage.setItem('examQuestions', JSON.stringify(state.questions));
+        alert('ذخیره شد.');
+      } catch (e) {
+        alert('ذخیره‌سازی در مرورگر انجام نشد.');
+      }
+    });
+
+    loadLocalBtn.addEventListener('click', () => {
+      try {
+        const raw = localStorage.getItem('examQuestions');
+        if (!raw) { alert('داده‌ای یافت نشد.'); return; }
+        state.questions = JSON.parse(raw) || [];
+        state.editIndex = null;
+        renderQuestions();
+        alert('بارگذاری شد.');
+      } catch (e) {
+        alert('بارگذاری انجام نشد.');
+      }
+    });
+
+    clearAllBtn.addEventListener('click', () => {
+      if (confirm('همه سوال‌ها پاک شوند؟')) {
+        state.questions = [];
+        state.editIndex = null;
+        renderQuestions();
+      }
+    });
+
+    downloadWordBtn.addEventListener('click', () => {
+      if (state.questions.length === 0) {
+        alert('ابتدا سوال اضافه کنید.');
+        return;
+      }
+      const html = generateWordHTML(state.questions);
+      downloadDoc('exam.doc', html);
+    });
+
+    // Init
+    resetOptionsUI();
+    renderQuestions();
+  </script>
+</body>
+</html>
